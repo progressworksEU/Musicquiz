@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Jahrgang – Musik-Ratespiel</title>
+<meta name="claude:search" content="Jahrgang ist ein Musik-Ratespiel für Spieleabende mit einem einzigen Handy, das reihum weitergegeben wird. Ein versteckter Song läuft, jede Person tippt geheim das Erscheinungsjahr, wer am nächsten liegt, bekommt einen Punkt und kann mit Titel oder Interpret einen Bonuspunkt holen. Dunkle, mobile Oberfläche mit großem Ziffernblock und Punktestand; ähnlich wie Hitster oder ein Song-Jahres-Quiz.">
+<style>
+/* Plan: dunkle Bühne, ein Akzent (Bernstein), sehr große Tippflächen, eine Sache pro Bildschirm */
+:root{--bg:#0e1116;--card:#181d26;--line:#2a3140;--tx:#f2f4f8;--mut:#98a2b3;--acc:#ffb020;--acc-tx:#1a1300;--ok:#3ecf8e;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100dvh;display:flex;flex-direction:column;align-items:center}
+#app,#stage,#top{width:100%;max-width:480px;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+h1{font-size:34px;letter-spacing:-.02em;margin:22px 0 2px}h2{font-size:22px;margin:18px 0 8px}h3{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:22px 0 8px}
+p{margin:6px 0}.mut{color:var(--mut)}.sm{font-size:14px}.c{text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+button,.btn{font:inherit;font-weight:650;border:0;border-radius:14px;padding:15px 16px;background:#273042;color:var(--tx);width:100%;margin:6px 0;cursor:pointer;display:block;text-align:center;text-decoration:none}
+button.pri{background:var(--acc);color:var(--acc-tx)}button.ghost{background:transparent;border:1px solid var(--line)}button.sml{width:auto;display:inline-block;padding:9px 13px;font-size:15px;margin:3px 4px 3px 0}
+button:disabled{opacity:.4}button.on{background:var(--ok);color:#03210f}
+input,textarea,select{font:inherit;width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#0b0e13;color:var(--tx);margin:5px 0}
+textarea{min-height:74px;resize:vertical}label{font-size:14px;color:var(--mut);display:block;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.fix{flex:0 0 auto;width:auto}
+.chip{display:inline-flex;align-items:center;gap:8px;background:#273042;border-radius:999px;padding:7px 8px 7px 14px;margin:3px 6px 3px 0}.chip button{width:26px;height:26px;padding:0;margin:0;border-radius:50%;background:#3a455c;font-size:14px}
+.big{font-size:84px;font-weight:800;letter-spacing:-.03em;line-height:1;margin:10px 0}.who{font-size:40px;font-weight:800;line-height:1.1;margin:8px 0}
+.digits{font-size:64px;font-weight:800;letter-spacing:.08em;text-align:center;min-height:78px;font-variant-numeric:tabular-nums}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pad button{margin:0;padding:18px 0;font-size:26px}
+table{width:100%;border-collapse:collapse}td{padding:9px 4px;border-bottom:1px solid var(--line)}td.r{text-align:right;font-variant-numeric:tabular-nums}tr.win td{color:var(--acc);font-weight:700}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#3a2a00;color:var(--acc);vertical-align:middle}
+.top{display:flex;justify-content:space-between;align-items:center;padding-top:12px}.top button{width:auto;margin:0;padding:8px 12px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#000;border:1px solid var(--line);color:var(--tx);padding:11px 16px;border-radius:12px;max-width:92vw;display:none;z-index:9;font-size:15px}
+#busy{position:fixed;inset:0;background:rgba(8,10,14,.86);display:none;align-items:center;justify-content:center;z-index:8;text-align:center;padding:30px;font-weight:650}
+/* Bühne: der Tidal-Player bleibt über alle Tipp-Bildschirme bestehen, damit die Musik weiterläuft */
+#stage{display:none}#stage.show{display:block}#stage.off{display:block;position:fixed;left:-2000px;top:0;opacity:0;pointer-events:none}
+#embWrap{position:relative;margin:14px auto 4px;width:min(74vw,290px);aspect-ratio:1;border-radius:18px;overflow:hidden;background:#000;border:1px solid var(--line)}
+#embWrap.classic{width:100%;aspect-ratio:auto;height:98px}
+#emb{width:100%;height:100%;border:0;display:block}
+#embWrap.cover #emb{filter:blur(26px) grayscale(1) brightness(.75);transform:scale(1.25)}
+#embHint{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;font-weight:800;font-size:19px;text-align:center;padding:18px;text-shadow:0 2px 12px #000}
+#embWrap.cover #embHint{display:flex}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12.5px;background:#0b0e13;border:1px solid var(--line);border-radius:12px;padding:10px;max-height:46vh;overflow:auto}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="stage"><div id="embWrap" class="cover"><iframe id="emb" title="TIDAL Player" allow="encrypted-media; autoplay; clipboard-write" src="about:blank"></iframe><div id="embHint">Hier tippen:<br>Start / Pause</div></div><p class="mut sm c" id="stageNote">Musik über TIDAL</p></div>
+<div id="app"></div>
+<div id="toast"></div><div id="busy"></div>
+<script>
+'use strict';
+/* ---------- Speicher ---------- */
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const CFG0={clientId:'',scopes:'user.read playlists.read search.read',cc:'AT',aiKey:'',aiModel:'claude-sonnet-5-6',layout:'gridify',cover:true,sv:0};
+let cfg=Object.assign({},CFG0,store.get('jg.cfg',{}));
+let tok=store.get('jg.tok',null);
+const S0=()=>({players:[],queue:[],history:[],cur:null,round:null,screen:'home',seen:[],first:0,ui:{}});
+let S=S0();
+const save=()=>{store.set('jg.game',S)};const saveCfg=()=>store.set('jg.cfg',cfg);
+const PREVIEW=!!window.claude||/claude/.test(location.hostname);
+const NOW=new Date().getFullYear();
+
+/* ---------- Helfer ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const uid=()=>Math.random().toString(36).slice(2,10);
+let toastT;function toast(m,ms=3200){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',ms)}
+function busy(m){const b=$('#busy');b.style.display=m?'flex':'none';b.textContent=m||''}
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim();
+const VERS=/(remaster|re-?master|version|edit|mix|mono|stereo|deluxe|bonus|live|feat\.?|featuring|from |anniversary|single|original|explicit|acoustic|unplugged|\b(19|20)\d\d\b)/i;
+function cleanTitle(t){let s=String(t||'');s=s.replace(/\s*[\(\[]([^)\]]*)[\)\]]/g,(m,i)=>VERS.test(i)?'':m);s=s.replace(/\s+-\s+.*$/,m=>VERS.test(m)?'':m);return s.trim()||String(t||'')}
+const ODD=/\b(live|karaoke|instrumental|re-?recorded|taylor.s version|tribute|cover)\b/i;
+const yOf=d=>{const m=/^(\d{4})/.exec(String(d||''));return m?+m[1]:null};
+
+/* ---------- TIDAL: Anmeldung (OAuth mit PKCE, ohne Client-Secret) ---------- */
+const AUTH='https://login.tidal.com/authorize',TOKEN='https://auth.tidal.com/v1/oauth2/token',API='https://openapi.tidal.com/v2';
+const redirectUri=()=>location.origin+location.pathname;
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function tidalLogin(){
+  if(!cfg.clientId){toast('Zuerst die Client-ID in den Einstellungen eintragen.');return}
+  const ver=b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+  const st=uid();store.set('jg.pkce',{ver,st});
+  const p=new URLSearchParams({response_type:'code',client_id:cfg.clientId,redirect_uri:redirectUri(),scope:cfg.scopes.trim(),code_challenge_method:'S256',code_challenge:ch,state:st});
+  location.href=AUTH+'?'+p;
+}
+async function tokenReq(body){
+  const r=await fetch(TOKEN,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('Tidal-Anmeldung: '+(j.error_description||j.error||r.status));
+  tok={a:j.access_token,r:j.refresh_token||tok?.r,exp:Date.now()+((j.expires_in||3600)-60)*1000};store.set('jg.tok',tok);return tok;
+}
+async function finishLogin(){
+  const q=new URLSearchParams(location.search);if(!q.get('code')&&!q.get('error'))return;
+  const pk=store.get('jg.pkce',null);history.replaceState(null,'',location.pathname);
+  if(q.get('error')){toast('Tidal: '+(q.get('error_description')||q.get('error')),7000);return}
+  if(!pk||pk.st!==q.get('state')){toast('Anmeldung konnte nicht zugeordnet werden. Bitte erneut verbinden.');return}
+  try{busy('Verbinde mit TIDAL …');await tokenReq({grant_type:'authorization_code',client_id:cfg.clientId,code:q.get('code'),redirect_uri:redirectUri(),code_verifier:pk.ver});
+    store.del('jg.pkce');try{const me=await tGet('/users/me');const c=me?.data?.attributes?.country;if(c){cfg.cc=c;saveCfg()}}catch(e){}
+    toast('Mit TIDAL verbunden.')}catch(e){toast(e.message,7000)}finally{busy()}
+}
+async function getToken(){
+  if(!tok)throw new Error('Nicht mit TIDAL verbunden.');
+  if(Date.now()<tok.exp)return tok.a;
+  if(!tok.r){tok=null;store.del('jg.tok');throw new Error('TIDAL-Sitzung abgelaufen. Bitte neu verbinden.')}
+  await tokenReq({grant_type:'refresh_token',refresh_token:tok.r,client_id:cfg.clientId});return tok.a;
+}
+async function tGet(path,tries=0){
+  const url=path.startsWith('http')?path:path.startsWith('/v2/')?'https://openapi.tidal.com'+path:API+path;
+  const r=await fetch(url,{headers:{authorization:'Bearer '+await getToken(),accept:'application/vnd.api+json'}});
+  if(r.status===401&&tries<1&&tok?.r){tok.exp=0;return tGet(path,tries+1)}
+  if(r.status===429&&tries<3){await sleep(1000*(+r.headers.get('retry-after')||2));return tGet(path,tries+1)}
+  if(!r.ok){const t=await r.text().catch(()=>'');const e=new Error('TIDAL '+r.status+' '+t.slice(0,160));e.status=r.status;throw e}
+  return r.json();
+}
+const withCc=p=>p+(p.includes('?')?'&':'?')+'countryCode='+encodeURIComponent(cfg.cc||'AT');
+
+/* ---------- TIDAL: Katalog ---------- */
+function incMap(j){const m=new Map();for(const x of j.included||[])m.set(x.type+':'+x.id,x);return m}
+function metaFrom(t,inc,loose){
+  const a=t.attributes||{},rel=t.relationships||{};
+  let arts=(rel.artists?.data||[]).map(r=>inc.get('artists:'+r.id)?.attributes?.name).filter(Boolean);
+  let yrs=(rel.albums?.data||[]).map(r=>yOf(inc.get('albums:'+r.id)?.attributes?.releaseDate)).filter(Boolean);
+  if(loose){if(!arts.length)arts=[...inc.values()].filter(x=>x.type==='artists').map(x=>x.attributes?.name).filter(Boolean);
+    if(!yrs.length)yrs=[...inc.values()].filter(x=>x.type==='albums').map(x=>yOf(x.attributes?.releaseDate)).filter(Boolean)}
+  return {title:a.title||'',version:a.version||'',isrc:a.isrc||'',artists:arts,tidalYear:yrs.length?Math.min(...yrs):null};
+}
+async function hydrateOne(id){const j=await tGet(withCc('/tracks/'+id+'?include=artists,albums'));return metaFrom(j.data,incMap(j),true)}
+async function hydrateBatch(ids){
+  const out={};
+  for(let i=0;i<ids.length;i+=20){const part=ids.slice(i,i+20);
+    try{const j=await tGet(withCc('/tracks?filter%5Bid%5D='+part.join(',')+'&include=artists,albums'));const inc=incMap(j);
+      for(const t of j.data||[]){const m=metaFrom(t,inc,false);if(m.title&&m.artists.length)out[t.id]=m}}catch(e){}
+    for(const id of part)if(!out[id]){try{out[id]=await hydrateOne(id)}catch(e){}}
+  }
+  return out;
+}
+async function pagedIds(path,max){
+  const ids=[];let p=withCc(path),guard=0;
+  while(p&&ids.length<max&&guard++<25){const j=await tGet(p);for(const d of j.data||[])if(d.type==='tracks')ids.push(String(d.id));p=j.links?.next||null}
+  return ids;
+}
+function parseLink(s){
+  s=String(s||'').trim();let m;
+  if(m=/playlist\/([0-9a-f]{8}-[0-9a-f-]{27,})/i.exec(s))return{t:'playlist',id:m[1]};
+  if(m=/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,})$/i.exec(s))return{t:'playlist',id:m[1]};
+  if(m=/album\/(\d+)/i.exec(s))return{t:'album',id:m[1]};
+  if(m=/track\/(\d+)/i.exec(s))return{t:'track',id:m[1]};
+  return null;
+}
+async function idsFromLink(s){
+  const l=parseLink(s);if(!l)throw new Error('Kein TIDAL-Link erkannt (Playlist, Album oder Track).');
+  if(l.t==='track')return[l.id];
+  return pagedIds((l.t==='playlist'?'/playlists/':'/albums/')+l.id+'/relationships/items',400);
+}
+function refsOf(j,type){
+  let d=j.data,refs=[];
+  if(Array.isArray(d)&&d.length&&d[0].type===type)refs=d;
+  else{const o=Array.isArray(d)?d[0]:d;refs=o?.relationships?.[type]?.data||[]}
+  if(!refs.length)refs=(j.included||[]).filter(x=>x.type===type);
+  return refs.map(r=>String(r.id));
+}
+async function search(q,type){
+  const e=encodeURIComponent(q);
+  const v=[`/searchResults/${e}/relationships/${type}?include=${type}`,`/searchResults/${e}?include=${type}`,`/searchResults?filter%5Bquery%5D=${e}&include=${type}`];
+  let last,empty=null;
+  for(let k=0;k<v.length;k++){const i=(cfg.sv+k)%v.length;
+    try{const j=await tGet(withCc(v[i]));const ids=refsOf(j,type);
+      if(ids.length){if(cfg.sv!==i){cfg.sv=i;saveCfg()}return{ids,j}}empty={ids,j}}
+    catch(err){last=err;if(err.status===401||err.status===403)break}}
+  if(empty)return empty;
+  throw last||new Error('Suche fehlgeschlagen');
+}
+async function resolveSong(h){
+  const {ids}=await search(h.artist+' '+cleanTitle(h.title),'tracks');if(!ids.length)return null;
+  const top=ids.slice(0,6),metas=await hydrateBatch(top);
+  const nt=norm(cleanTitle(h.title)),na=norm(h.artist);let best=null,bs=-9;
+  top.forEach((id,pos)=>{const m=metas[id];if(!m)return;const t=norm(cleanTitle(m.title));let sc=-pos*0.2;
+    sc+=t===nt?3:(t.includes(nt)||nt.includes(t))?1.5:0;
+    sc+=m.artists.some(a=>{const x=norm(a);return x===na||x.includes(na)||na.includes(x)})?3:0;
+    if(ODD.test(m.title+' '+m.version)&&!ODD.test(h.title))sc-=2;
+    if(sc>bs){bs=sc;best={id,meta:m}}});
+  return bs>=4?best:null;
+}
+
+/* ---------- Jahr prüfen ("Yearify") ---------- */
+let mbChain=Promise.resolve(),mbLast=0;
+function mbYear(title,artist){
+  const run=async()=>{
+    const wait=1150-(Date.now()-mbLast);if(wait>0)await sleep(wait);mbLast=Date.now();
+    const q=s=>String(s).replace(/(["\\])/g,'\\$1');
+    const url='https://musicbrainz.org/ws/2/recording?fmt=json&limit=40&query='+encodeURIComponent(`recording:"${q(cleanTitle(title))}" AND artist:"${q(artist)}"`);
+    const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),9000);
+    try{const r=await fetch(url,{signal:ac.signal,headers:{accept:'application/json'}});if(!r.ok)return null;const j=await r.json();
+      const nt=norm(cleanTitle(title));let best=null;
+      for(const rec of j.recordings||[]){if((rec.score||0)<80)continue;if(norm(cleanTitle(rec.title))!==nt)continue;
+        const y=yOf(rec['first-release-date']);if(y&&y>1900&&(!best||y<best))best=y}
+      return best}catch(e){return null}finally{clearTimeout(tm)}
+  };
+  const p=mbChain.then(run,run);mbChain=p.catch(()=>{});return p;
+}
+async function ai(prompt,max=1500){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cfg.aiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:cfg.aiModel||CFG0.aiModel,max_tokens:max,messages:[{role:'user',content:prompt}]})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('KI: '+(j.error?.message||r.status));
+  return (j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+}
+function decideYear(src){
+  const {mb,tidal,ai:a}=src;let year=null,unc=true;
+  if(mb&&tidal){if(mb<=tidal){year=mb;unc=a?Math.abs(a-mb)>1:false}else{year=tidal;unc=!(a&&a===tidal)}}
+  else if(mb){year=mb;unc=a?Math.abs(a-mb)>1:false}
+  else if(tidal){year=tidal;unc=!(a&&a===tidal)}
+  else if(a){year=a;unc=true}
+  return{year,uncertain:unc,src};
+}
+async function yearify(it){
+  const m=it.meta,src={mb:null,tidal:m.tidalYear||null,ai:it.hint?.year||null};
+  src.mb=await mbYear(m.title,m.artists[0]||'');
+  let d=decideYear(src);
+  if(d.uncertain&&cfg.aiKey&&!src.ai){try{const t=await ai(`In welchem Jahr wurde der Song "${cleanTitle(m.title)}" von ${m.artists.join(', ')} erstmals veröffentlicht (Originalaufnahme, nicht Remaster oder Neuauflage)? Antworte nur mit der vierstelligen Jahreszahl.`,20);
+      const y=yOf((/(19|20)\d\d/.exec(t)||[])[0]);if(y){src.ai=y;d=decideYear(src);if(d.uncertain&&(y===src.mb||y===src.tidal)){d.year=y;d.uncertain=false}}}catch(e){}}
+  if(ODD.test(m.title+' '+m.version))d.uncertain=true;
+  return d;
+}
+const preparing=new Map();
+function prepare(it){
+  if(it.demo||it.yr)return Promise.resolve(it);
+  if(preparing.has(it.k))return preparing.get(it.k);
+  const p=(async()=>{if(!it.meta)it.meta=await hydrateOne(it.id);it.yr=await yearify(it);save();return it})().finally(()=>preparing.delete(it.k));
+  preparing.set(it.k,p);return p;
+}
+function warm(){S.queue.slice(0,3).forEach(it=>prepare(it).catch(()=>{}))}
+
+/* ---------- Songs beschaffen ---------- */
+const seenKey=it=>it.id?'t:'+it.id:'n:'+norm((it.hint?.artist||'')+' '+(it.hint?.title||''));
+function addItems(items,next){
+  const fresh=items.filter(it=>{const k=seenKey(it);if(S.seen.includes(k)){const i=next?S.queue.findIndex(q=>seenKey(q)===k):-1;if(i>=0)S.queue.unshift(S.queue.splice(i,1)[0]);return false}S.seen.push(k);return true});
+  shuffle(fresh);
+  if(next)S.queue.unshift(...fresh);else{S.queue.push(...fresh);shuffle(S.queue)}
+  save();warm();return fresh.length;
+}
+async function addFromLink(link,next){const ids=await idsFromLink(link);return addItems(ids.map(id=>({k:uid(),id})),next)}
+async function aiSongs(text,n){
+  const known=[...S.history.map(h=>h.label),...S.queue.filter(q=>q.hint).map(q=>q.hint.artist+' – '+q.hint.title)].slice(-80);
+  const t=await ai(`Du stellst Songs für ein Familien-Ratespiel zusammen, bei dem das Erscheinungsjahr geraten wird.
+Wunsch der Runde: "${text}"
+Liefere genau ${n} Songs. Regeln: bekannte, gut erkennbare Songs; Originalaufnahmen (keine Live-, Remix- oder Coverversionen); sofern der Wunsch nichts anderes sagt, Jahrzehnte und Stile mischen; pro Interpret höchstens ein Song.
+Nicht verwenden (schon gespielt oder in der Liste): ${known.join('; ')||'nichts'}
+Antworte ausschließlich mit einem JSON-Array in der Form [{"artist":"…","title":"…","year":1984}], wobei year das Jahr der Erstveröffentlichung ist.`);
+  const m=/\[[\s\S]*\]/.exec(t);if(!m)throw new Error('KI-Antwort nicht lesbar.');
+  return JSON.parse(m[0]).filter(s=>s&&s.artist&&s.title).map(s=>({artist:String(s.artist),title:String(s.title),year:+s.year||null}));
+}
+async function addFromPrompt(text,n,next){
+  if(cfg.aiKey){
+    busy('KI stellt Songs zusammen …');const songs=await aiSongs(text,n);const items=[];let miss=0,i=0;
+    for(const h of songs){busy(`Suche bei TIDAL … ${++i}/${songs.length}`);
+      try{const r=await resolveSong(h);if(r)items.push({k:uid(),id:r.id,meta:r.meta,hint:h});else miss++}catch(e){miss++}}
+    const c=addItems(items,next);return{added:c,miss};
+  }
+  busy('Suche passende TIDAL-Playlists …');
+  const {ids:pls}=await search(text,'playlists');if(!pls.length)throw new Error('Keine passende Playlist gefunden. Anderes Stichwort versuchen.');
+  let pool=[];for(const p of pls.slice(0,3)){try{pool.push(...await pagedIds('/playlists/'+p+'/relationships/items',100))}catch(e){}}
+  pool=shuffle([...new Set(pool)]).filter(id=>!S.seen.includes('t:'+id)).slice(0,n);
+  return{added:addItems(pool.map(id=>({k:uid(),id})),next),miss:0};
+}
+const DEMO=[['Queen','Bohemian Rhapsody',1975],['ABBA','Dancing Queen',1976],['Falco','Rock Me Amadeus',1985],['Nirvana','Smells Like Teen Spirit',1991],['Opus','Live Is Life',1984],['Survivor','Eye of the Tiger',1982],['Europe','The Final Countdown',1986],['Britney Spears','…Baby One More Time',1998],['OutKast','Hey Ya!',2003],['Pharrell Williams','Happy',2013],['Adele','Rolling in the Deep',2010],['The Beatles','Hey Jude',1968],['Bee Gees','Stayin’ Alive',1977],['Toto','Africa',1982],['Bon Jovi','Livin’ on a Prayer',1986],['Oasis','Wonderwall',1995],['Spice Girls','Wannabe',1996],['Eminem','Lose Yourself',2002],['Shakira','Waka Waka',2010],['Luis Fonsi','Despacito',2017],['The Weeknd','Blinding Lights',2019],['Elvis Presley','Jailhouse Rock',1957],['Rainhard Fendrich','Macho Macho',1988],['Nena','99 Luftballons',1983],['Daft Punk','Get Lucky',2013],['Gloria Gaynor','I Will Survive',1978],['Whitney Houston','I Wanna Dance with Somebody',1987],['Aretha Franklin','Respect',1967]];
+function addDemo(){return addItems(DEMO.map(([a,t,y])=>({k:uid(),demo:true,hint:{artist:a,title:t,year:y},meta:{title:t,artists:[a],version:''},yr:{year:y,uncertain:false,src:{}}})),false)}
+
+/* ---------- Spielregeln ---------- */
+function scores(){const sc={};S.players.forEach(p=>sc[p]=0);for(const h of S.history){for(const w of h.winners)if(w in sc)sc[w]++;for(const b of h.bonus||[])if(b in sc)sc[b]++}return sc}
+function winnersOf(guesses,year){const e=Object.entries(guesses);if(!e.length)return[];const best=Math.min(...e.map(([,g])=>Math.abs(g-year)));return e.filter(([,g])=>Math.abs(g-year)===best).map(([p])=>p)}
+async function nextRound(){
+  stopMusic();
+  while(S.queue.length){
+    const it=S.queue.shift();busy('Nächster Song wird vorbereitet …');
+    try{await prepare(it);if(!it.yr?.year)throw new Error('kein Jahr')}catch(e){continue}finally{busy()}
+    S.cur=it;const n=S.players.length,order=S.players.map((_,i)=>S.players[(i+S.first)%n]);S.first=(S.first+1)%n;
+    S.round={order,idx:0,guesses:{},entry:'',phase:'listen'};S.screen='play';save();warm();loadMusic();render();return;
+  }
+  busy();S.cur=null;S.round=null;S.screen='home';save();render();toast('Die Warteschlange ist leer. Songs nachlegen.');
+}
+function loadMusic(){
+  const it=S.cur,w=$('#embWrap');if(!it||it.demo){$('#emb').src='about:blank';return}
+  w.className=(cfg.layout==='classic'?'classic ':'')+(cfg.cover?'cover':'');
+  $('#emb').src='https://embed.tidal.com/tracks/'+it.id+'?disableAnalytics=true'+(cfg.layout==='classic'?'':'&layout=gridify');
+}
+function stopMusic(){$('#emb').src='about:blank'}
+function finishRound(){
+  const it=S.cur,r=S.round;
+  S.history.push({label:it.meta.artists.join(', ')+' – '+it.meta.title,year:it.yr.year,guesses:r.guesses,winners:winnersOf(r.guesses,it.yr.year),bonus:[]});
+  r.phase='year';save();render();
+}
+
+/* ---------- Oberfläche ---------- */
+const keypad=()=>`<div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-a="key" data-v="${n}">${n}</button>`).join('')}<button data-a="key" data-v="x" class="ghost">⌫</button><button data-a="key" data-v="0">0</button><button data-a="keyok" class="pri" ${/^(19|20)\d\d$/.test(S.round?.entry||S.ui.fix||'')?'':'disabled'}>OK</button></div>`;
+function board(){const sc=scores();return `<table>${Object.entries(sc).sort((a,b)=>b[1]-a[1]).map(([p,n])=>`<tr><td>${esc(p)}</td><td class="r"><b>${n}</b></td></tr>`).join('')}</table>`}
+function vHome(){
+  const conn=!!tok,inGame=!!S.cur;
+  return `<h1>Jahrgang</h1><p class="mut">Ein Handy, ein versteckter Song, jeder tippt das Jahr.</p>
+  ${PREVIEW?`<div class="card sm">Vorschau in Claude: Hier läuft nur die Demo ohne Musik. TIDAL funktioniert in der selbst gehosteten Fassung derselben Datei.</div>`:''}
+  ${inGame?`<button class="pri" data-a="resume">Laufendes Spiel fortsetzen</button>`:''}
+  <h3>Spieler</h3><div>${S.players.map((p,i)=>`<span class="chip">${esc(p)}<button data-a="delp" data-i="${i}" aria-label="entfernen">✕</button></span>`).join('')||'<span class="mut sm">Noch niemand eingetragen.</span>'}</div>
+  <div class="row"><input id="pname" placeholder="Name" maxlength="16" autocomplete="off"><button class="fix sml" data-a="addp">Hinzufügen</button></div>
+  <h3>Musik</h3>
+  ${conn?`<p class="sm" style="color:var(--ok)">Mit TIDAL verbunden.</p>`:PREVIEW?'':`<div class="card"><p class="sm">Noch nicht mit TIDAL verbunden.</p><button data-a="${cfg.clientId?'login':'settings'}">${cfg.clientId?'Mit TIDAL verbinden':'TIDAL einrichten'}</button></div>`}
+  ${conn?`<label>TIDAL-Link (Playlist, Album oder Track)</label><div class="row"><input id="link" placeholder="https://tidal.com/playlist/…" autocomplete="off"><button class="fix sml" data-a="addlink">Laden</button></div>
+  <label>${cfg.aiKey?'Playlist per KI-Wunsch':'Playlist per Stichwort (TIDAL-Suche)'}</label><textarea id="prompt" placeholder="${cfg.aiKey?'z. B. Hits der 80er und 90er, etwas Austropop, nichts zu Unbekanntes':'z. B. 80s Hits'}"></textarea>
+  <div class="row"><select id="pn" class="fix" style="width:110px"><option>10</option><option selected>20</option><option>30</option><option>40</option></select><button data-a="addprompt">Songs erzeugen</button></div>`:''}
+  <button class="ghost" data-a="demo">Demo-Songs laden (ohne Musik)</button>
+  <div class="card c"><div class="mut sm">In der Warteschlange</div><div style="font-size:40px;font-weight:800">${S.queue.length}</div><div class="mut sm">Songs, gemischt und verdeckt</div>
+  ${S.queue.length?`<button class="sml ghost" data-a="clearq">${S.ui.cq?'Wirklich leeren?':'Leeren'}</button>`:''}</div>
+  <button class="pri" data-a="start" ${S.players.length&&S.queue.length?'':'disabled'}>${S.history.length?'Nächste Runde':'Spiel starten'}</button>
+  ${S.history.length?`<h3>Punktestand</h3><div class="card">${board()}</div><button class="ghost" data-a="newgame">${S.ui.ng?'Wirklich alles auf null?':'Neues Spiel (Punkte auf null)'}</button>`:''}
+  <div class="row" style="margin:18px 0 30px"><button class="ghost" data-a="settings">Einstellungen</button><button class="ghost" data-a="diag">Verbindungstest</button></div>`;
+}
+function topbar(){return `<div class="top"><button class="ghost" data-a="home">Menü</button><span class="mut sm">Song ${S.history.length+(S.round?.phase==='year'||S.round?.phase==='title'?0:1)} · noch ${S.queue.length}</span><button class="ghost" data-a="more">Nachlegen</button></div>`}
+function vPlay(){
+  const it=S.cur,r=S.round,done=r.idx>=r.order.length;
+  return (it.demo?`<div class="card c"><p class="mut sm">Demo ohne Musik: der Song steht hier als Text.</p><div class="who">${esc(it.meta.title)}</div><p>${esc(it.meta.artists.join(', '))}</p></div>`:'')+
+  `<p class="c mut sm">${it.demo?'':cfg.cover?'Auf das unscharfe Feld tippen, um den Song zu starten oder zu pausieren.':'Abdeckung ist aus: Titel sichtbar.'}</p>
+  ${done?`<h2 class="c">Alle Tipps sind da.</h2><button class="pri" data-a="reveal">Auflösen</button>`:
+    `<button class="pri" data-a="pass">${r.idx?'Weiter tippen':'Tipps abgeben'}</button><p class="c mut sm">${r.idx} von ${r.order.length} Tipps abgegeben</p>`}
+  <button class="ghost" data-a="skip">${S.ui.sk?'Wirklich überspringen?':'Song überspringen'}</button>
+  ${it.demo?'':`<p class="c sm"><a href="https://tidal.com/track/${esc(it.id)}" target="_blank" rel="noopener">Notfall: in TIDAL öffnen (Titel sichtbar)</a></p>`}`;
+}
+function vPass(){const p=S.round.order[S.round.idx];return `<div class="c" style="padding-top:16vh"><p class="mut">Handy weitergeben an</p><div class="who">${esc(p)}</div><p class="mut sm">Die Musik läuft weiter.</p><button class="pri" data-a="iam" style="margin-top:28px">Ich bin ${esc(p)}</button><button class="ghost" data-a="back">Zurück zum Player</button></div>`}
+function vGuess(){const p=S.round.order[S.round.idx];return `<div class="c" style="padding-top:5vh"><p class="mut">${esc(p)}, in welchem Jahr erschien der Song?</p><div class="digits">${esc(S.round.entry||'')}<span class="mut">${'_'.repeat(4-(S.round.entry||'').length)}</span></div></div>${keypad()}<p class="c mut sm">Zwischen 1900 und ${NOW}. Nach OK ist der Tipp verdeckt.</p>`}
+function vResult(){
+  const h=S.history[S.history.length-1],it=S.cur,r=S.round,src=it.yr.src||{};
+  const rows=Object.entries(h.guesses).sort((a,b)=>Math.abs(a[1]-h.year)-Math.abs(b[1]-h.year)).map(([p,g])=>{const d=g-h.year;return `<tr class="${h.winners.includes(p)?'win':''}"><td>${esc(p)}</td><td class="r">${g}</td><td class="r">${d===0?'Treffer':(d>0?'+':'')+d}</td></tr>`}).join('');
+  if(S.ui.fix!=null)return `<div class="c" style="padding-top:5vh"><p class="mut">Richtiges Jahr eingeben</p><div class="digits">${esc(S.ui.fix)}<span class="mut">${'_'.repeat(4-S.ui.fix.length)}</span></div></div>${keypad()}<button class="ghost" data-a="fixcancel">Abbrechen</button>`;
+  const srcTxt=[src.mb?'MusicBrainz '+src.mb:'',src.tidal?'TIDAL '+src.tidal:'',src.ai?'KI '+src.ai:''].filter(Boolean).join(' · ');
+  return `<div class="c"><div class="big">${h.year}</div>${it.yr.uncertain?'<span class="badge">Jahr unsicher, bitte prüfen</span>':''}${srcTxt?`<p class="mut sm">${srcTxt}</p>`:''}</div>
+  <div class="card"><table>${rows}</table></div>
+  ${r.phase==='year'?`<div class="card c"><p><b>Bonusfrage an ${esc(h.winners.join(' und '))}:</b></p><p class="mut sm">Titel oder Interpret laut nennen, dann auflösen.</p></div><button class="pri" data-a="title">Titel auflösen</button>`:
+  `<div class="card c"><div style="font-size:24px;font-weight:800">${esc(it.meta.title)}</div><p>${esc(it.meta.artists.join(', '))}</p></div>
+   <p class="mut sm c">Bonuspunkt für richtig genannten Titel oder Interpreten:</p>${h.winners.map(p=>`<button data-a="bonus" data-p="${esc(p)}" class="${h.bonus.includes(p)?'on':''}">${esc(p)}: ${h.bonus.includes(p)?'Bonus +1 vergeben':'Bonus vergeben'}</button>`).join('')}
+   <button class="pri" data-a="next">Nächster Song</button>`}
+  <button class="ghost sml" data-a="fix">Jahr korrigieren</button>
+  <h3>Punktestand</h3><div class="card">${board()}</div><div style="height:30px"></div>`;
+}
+function vMore(){
+  return `<div class="top"><button class="ghost" data-a="closemore">Zurück</button><span class="mut sm">in der Warteschlange: ${S.queue.length}</span><span></span></div><h2>Songs nachlegen</h2>
+  ${tok?`<label>${cfg.aiKey?'Wunsch oder Richtung':'Stichwort für die TIDAL-Playlistsuche'}</label><textarea id="prompt" placeholder="${cfg.aiKey?'z. B. mehr 90er Rock, leichter zu erraten, etwas Österreichisches':'z. B. 90s Rock'}"></textarea>
+  <div>${['mehr 80er','mehr 90er','2000er','Austropop','Rock','leichter','aktueller','Oldies'].map(t=>`<button class="sml ghost" data-a="tag" data-v="${t}">${t}</button>`).join('')}</div>
+  <div class="row"><select id="pn" class="fix" style="width:110px"><option>5</option><option selected>10</option><option>20</option></select><select id="pos"><option value="1">als Nächstes spielen</option><option value="0">untermischen</option></select></div>
+  <button class="pri" data-a="addprompt">Songs hinzufügen</button>
+  <label>Oder TIDAL-Link</label><div class="row"><input id="link" placeholder="https://tidal.com/playlist/…"><button class="fix sml" data-a="addlink">Laden</button></div>`:`<p class="mut">Ohne TIDAL-Verbindung stehen nur die Demo-Songs zur Verfügung.</p><button data-a="demo">Demo-Songs laden</button>`}`;
+}
+function vSettings(){
+  return `<div class="top"><button class="ghost" data-a="savecfg">Speichern und zurück</button><span></span><span></span></div><h2>Einstellungen</h2>
+  <h3>TIDAL</h3><div class="card sm"><b>Einmalige Einrichtung</b><br>1. Auf developer.tidal.com mit dem TIDAL-Konto anmelden und eine App anlegen.<br>2. Als Redirect-URI exakt diese Adresse eintragen:<pre id="ruri">${esc(redirectUri())}</pre><button class="sml" data-a="copyuri">Adresse kopieren</button><br>3. Die unten genannten Scopes aktivieren.<br>4. Client-ID hier eintragen, speichern, dann „Mit TIDAL verbinden“.</div>
+  <label>Client-ID</label><input id="c_clientId" value="${esc(cfg.clientId)}" autocomplete="off">
+  <label>Scopes</label><input id="c_scopes" value="${esc(cfg.scopes)}" autocomplete="off">
+  <label>Ländercode</label><input id="c_cc" value="${esc(cfg.cc)}" maxlength="2">
+  ${tok?`<button class="ghost" data-a="logout">TIDAL abmelden</button>`:''}
+  <h3>Player</h3><label>Darstellung</label><select id="c_layout"><option value="gridify" ${cfg.layout==='gridify'?'selected':''}>Quadrat (empfohlen)</option><option value="classic" ${cfg.layout==='classic'?'selected':''}>Leiste</option></select>
+  <label>Abdeckung des Titels</label><select id="c_cover"><option value="1" ${cfg.cover?'selected':''}>an (unscharf)</option><option value="0" ${cfg.cover?'':'selected'}>aus (zum Testen und Anmelden)</option></select>
+  <h3>KI (optional)</h3><p class="mut sm">Mit einem Anthropic-API-Schlüssel stellt die KI Playlists nach Wunsch zusammen und prüft unsichere Jahre. Ohne Schlüssel sucht die App passende TIDAL-Playlists. Der Schlüssel bleibt nur auf diesem Gerät.</p>
+  <label>API-Schlüssel</label><input id="c_aiKey" type="password" value="${esc(cfg.aiKey)}" autocomplete="off">
+  <label>Modell</label><input id="c_aiModel" value="${esc(cfg.aiModel)}" autocomplete="off">
+  <button class="ghost" data-a="wipe" style="margin:24px 0 40px">${S.ui.wp?'Wirklich alles löschen?':'Alles zurücksetzen'}</button>`;
+}
+function vDiag(){return `<div class="top"><button class="ghost" data-a="home">Zurück</button><span></span><span></span></div><h2>Verbindungstest</h2><p class="mut sm">Prüft jede Stufe einzeln. Das Protokoll lässt sich kopieren und weitergeben.</p><button class="pri" data-a="rundiag">Test starten</button><pre id="dlog">${esc(S.ui.dlog||'Noch nicht gestartet.')}</pre><button class="sml" data-a="copylog">Protokoll kopieren</button><p class="mut sm">Player-Test: Unten sollte ein TIDAL-Player erscheinen. Dort einmal anmelden („Log in“), damit ganze Songs statt 30 Sekunden laufen.</p>`}
+function render(){
+  const sc=S.screen,st=$('#stage');
+  const showStage=(sc==='play'&&!S.cur?.demo)||(sc==='result'&&S.round?.phase==='title'&&!S.cur?.demo&&S.ui.fix==null)||(sc==='diag'&&S.ui.dtest);
+  const keep=!!S.cur&&!S.cur.demo&&['pass','guess','result','more'].includes(sc);
+  st.className=showStage?'show':keep?'off':'';
+  if(sc==='result'&&S.round?.phase==='title')$('#embWrap').classList.remove('cover');
+  $('#stageNote').textContent=sc==='result'?'Musik über TIDAL':'Musik über TIDAL · Titel verdeckt';
+  if(sc!=='diag'&&S.ui.dtest){S.ui.dtest=0;S.cur?loadMusic():stopMusic()}
+  $('#top').innerHTML=((sc==='play')||(sc==='result'&&S.ui.fix==null))&&S.cur?topbar():'';
+  $('#app').innerHTML=({home:vHome,play:vPlay,pass:vPass,guess:vGuess,result:vResult,more:vMore,settings:vSettings,diag:vDiag}[sc]||vHome)();
+  if(sc!=='play'&&sc!=='result')window.scrollTo(0,0);
+}
+const confirm2=(k,fn)=>{if(S.ui[k]){S.ui[k]=0;fn()}else{S.ui[k]=1;setTimeout(()=>{S.ui[k]=0;render()},3500)}render()};
+async function guarded(fn){try{await fn()}catch(e){toast(e.message||String(e),6000)}finally{busy();render()}}
+
+const A={
+  addp(){const v=($('#pname').value||'').trim();if(!v)return;if(S.players.includes(v)){toast('Name schon vergeben.');return}S.players.push(v);save();render();$('#pname')?.focus()},
+  delp(el){const p=S.players.splice(+el.dataset.i,1)[0];if(S.round){S.round.order=S.round.order.filter(x=>x!==p)}S.first=0;save();render()},
+  login(){tidalLogin()},settings(){S.screen='settings';render()},diag(){S.screen='diag';render()},
+  home(){S.screen='home';render()},resume(){S.screen=S.round?.phase==='year'||S.round?.phase==='title'?'result':'play';render()},
+  demo(){const n=addDemo();toast(n?n+' Demo-Songs geladen.':'Demo-Songs sind schon geladen.');if(S.screen==='more')S.screen='play';render()},
+  clearq(){confirm2('cq',()=>{S.queue=[];S.seen=S.history.length?S.seen:[];save()})},
+  newgame(){confirm2('ng',()=>{stopMusic();S.history=[];S.cur=null;S.round=null;S.first=0;save()})},
+  addlink(){const v=$('#link').value,next=S.screen==='more';guarded(async()=>{busy('Lade von TIDAL …');const n=await addFromLink(v,false);toast(n+' Songs hinzugefügt.');if(next)S.screen=backScreen()})},
+  addprompt(){const v=($('#prompt').value||'').trim(),n=+$('#pn').value,next=$('#pos')?$('#pos').value==='1':false,more=S.screen==='more';if(!v){toast('Bitte einen Wunsch eingeben.');return}
+    guarded(async()=>{const r=await addFromPrompt(v,n,next);toast(r.added?r.added+' Songs hinzugefügt'+(r.miss?', '+r.miss+' bei TIDAL nicht gefunden.':'.'):'Keine neuen Songs: alles Gefundene ist schon in der Liste oder gespielt.',4500);if(more&&r.added)S.screen=backScreen()})},
+  tag(el){const t=$('#prompt');t.value=(t.value?t.value.replace(/\s+$/,'')+', ':'')+el.dataset.v},
+  start(){if(S.cur){A.resume();return}nextRound()},
+  more(){S.ui.back=S.screen;S.screen='more';render()},closemore(){S.screen=backScreen();render()},
+  pass(){S.screen='pass';render()},back(){S.screen='play';render()},
+  iam(){S.round.entry='';S.screen='guess';render()},
+  key(el){const v=el.dataset.v,fix=S.ui.fix!=null;let s=fix?S.ui.fix:S.round.entry||'';s=v==='x'?s.slice(0,-1):(s+v).slice(0,4);if(fix)S.ui.fix=s;else S.round.entry=s;render()},
+  keyok(){
+    if(S.ui.fix!=null){const y=+S.ui.fix;if(y<1900||y>NOW){toast('Jahr zwischen 1900 und '+NOW+'.');return}const h=S.history[S.history.length-1];h.year=y;S.cur.yr.year=y;S.cur.yr.uncertain=false;h.winners=winnersOf(h.guesses,y);h.bonus=h.bonus.filter(p=>h.winners.includes(p));S.ui.fix=null;save();render();return}
+    const r=S.round,y=+r.entry;if(y<1900||y>NOW){toast('Jahr zwischen 1900 und '+NOW+'.');return}
+    r.guesses[r.order[r.idx]]=y;r.idx++;r.entry='';S.screen=r.idx<r.order.length?'pass':'play';save();render()},
+  reveal(){finishRound();S.screen='result';render();window.scrollTo(0,0)},
+  title(){S.round.phase='title';save();render()},
+  bonus(el){const h=S.history[S.history.length-1],p=el.dataset.p,i=h.bonus.indexOf(p);if(i<0)h.bonus.push(p);else h.bonus.splice(i,1);save();render()},
+  next(){nextRound()},skip(){confirm2('sk',()=>nextRound())},
+  fix(){S.ui.fix='';render()},fixcancel(){S.ui.fix=null;render()},
+  savecfg(){for(const k of['clientId','scopes','cc','aiKey','aiModel'])cfg[k]=($('#c_'+k).value||'').trim();cfg.cc=(cfg.cc||'AT').toUpperCase();cfg.layout=$('#c_layout').value;cfg.cover=$('#c_cover').value==='1';saveCfg();S.screen='home';render();toast('Gespeichert.')},
+  logout(){tok=null;store.del('jg.tok');render()},
+  wipe(){confirm2('wp',()=>{['jg.cfg','jg.tok','jg.game','jg.pkce'].forEach(store.del);cfg=Object.assign({},CFG0);tok=null;S=S0();stopMusic()})},
+  copyuri(){copy(redirectUri())},copylog(){copy(S.ui.dlog||'')},
+  rundiag(){runDiag()}
+};
+const backScreen=()=>S.cur?(S.round?.phase==='year'||S.round?.phase==='title'?'result':'play'):'home';
+function copy(t){try{navigator.clipboard.writeText(t).then(()=>toast('Kopiert.'),()=>toast('Kopieren nicht möglich.'))}catch(e){toast('Kopieren nicht möglich.')}}
+async function runDiag(){
+  const L=[];const log=m=>{L.push(m);S.ui.dlog=L.join('\n');const d=$('#dlog');if(d)d.textContent=S.ui.dlog};
+  log('Adresse: '+redirectUri());log('Client-ID gesetzt: '+(cfg.clientId?'ja':'nein')+' · verbunden: '+(tok?'ja':'nein')+' · Land: '+cfg.cc);
+  const step=async(n,fn)=>{try{log('OK  '+n+': '+await fn())}catch(e){log('FEHLER '+n+': '+(e.message||e))}};
+  let tid=null;
+  if(tok){
+    await step('Konto',async()=>{const j=await tGet('/users/me');return 'Land '+(j.data?.attributes?.country||'?')});
+    await step('Suche',async()=>{const r=await search('Queen Bohemian Rhapsody','tracks');tid=r.ids[0];return r.ids.length+' Treffer, Variante '+cfg.sv+', erster '+tid});
+    if(tid)await step('Songdaten',async()=>{const m=await hydrateOne(tid);return m.artists.join(', ')+' – '+m.title+' · TIDAL-Jahr '+m.tidalYear});
+    await step('Playlistsuche',async()=>{const r=await search('80s hits','playlists');if(!r.ids[0])return '0 Treffer';const ids=await pagedIds('/playlists/'+r.ids[0]+'/relationships/items',30);return r.ids.length+' Playlists, erste enthält mindestens '+ids.length+' Songs'});
+  }else log('TIDAL-Stufen übersprungen: nicht verbunden.');
+  await step('MusicBrainz',async()=>'Bohemian Rhapsody → '+await mbYear('Bohemian Rhapsody - Remastered 2011','Queen'));
+  if(cfg.aiKey)await step('KI',async()=>(await ai('Antworte nur mit: bereit',10)).trim());else log('KI übersprungen: kein Schlüssel.');
+  if(tid||tok){S.ui.dtest=1;const w=$('#embWrap');w.className=cfg.layout==='classic'?'classic':'';$('#emb').src='https://embed.tidal.com/tracks/'+(tid||'36737274')+'?disableAnalytics=true'+(cfg.layout==='classic'?'':'&layout=gridify');$('#stage').className='show';log('Player geladen: bitte oben antippen und Länge prüfen (30 s = nicht angemeldet).')}
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||el.disabled)return;const f=A[el.dataset.a];if(f)f(el)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='pname')A.addp()});
+
+/* ---------- Start ---------- */
+async function boot(d){
+  const g=(d&&d.players)?d:store.get('jg.game',null);if(g)S=Object.assign(S0(),g);S.ui={};
+  if(['settings','diag','more'].includes(S.screen))S.screen=backScreen();
+  if(!S.cur&&S.screen!=='home')S.screen='home';
+  await finishLogin();
+  if(S.cur)loadMusic();
+  render();if(tok)warm();
+}
+window.JG={decideYear,cleanTitle,winnersOf,parseLink,norm};
+try{window.claude?.hot?.snapshot(()=>S)}catch(e){}
+if(window.claude?.hot?.ready)window.claude.hot.ready(boot);else boot();
+</script>
+</body>
+</html>
