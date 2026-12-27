@@ -204,17 +204,23 @@ async function mbFetch(url){
 function mbYear(title,artist){
   const run=async()=>{
     const q=s=>String(s).replace(/(["\\])/g,'\\$1'),ct=cleanTitle(title),nt=norm(ct),na=norm(artist);
-    const base='https://musicbrainz.org/ws/2/recording?fmt=json&limit=50&query=';
+    const base='https://musicbrainz.org/ws/2/recording?fmt=json&limit=100&query=';
+    const scan=j=>{let best=null,same=0;for(const rec of j.recordings||[]){if(norm(cleanTitle(rec.title))!==nt)continue;
+        const an=(rec['artist-credit']||[]).map(c=>norm(c.name||c.artist?.name||''));
+        if(na&&an.length&&!an.some(x=>x===na||x.includes(na)||na.includes(x)))continue;
+        same++;const y=yOf(rec['first-release-date']);if(y&&y>1900&&(!best||y<best))best=y}return{best,same}};
     const tries=[`recording:"${q(ct)}" AND artist:"${q(artist)}"`,`"${q(ct)}" AND artist:"${q(artist)}"`];
     for(let i=0;i<tries.length;i++){
       const j=await mbFetch(base+encodeURIComponent(tries[i]));if(!j)return null;
-      const recs=j.recordings||[];let best=null,same=0;
-      for(const rec of recs){if(norm(cleanTitle(rec.title))!==nt)continue;
-        const an=(rec['artist-credit']||[]).map(c=>norm(c.name||c.artist?.name||''));
-        if(na&&an.length&&!an.some(x=>x===na||x.includes(na)||na.includes(x)))continue;
-        same++;const y=yOf(rec['first-release-date']);if(y&&y>1900&&(!best||y<best))best=y}
-      mbDbg=`Abfrage ${i+1}: ${recs.length} Aufnahmen, ${same} mit passendem Titel`;
-      if(best)return best;
+      let {best,same}=scan(j),steps=0;const total=j.count||0;
+      mbDbg=`Abfrage ${i+1}: ${total} Aufnahmen, ${same} passend`;
+      if(!best)continue;
+      /* Bei vielen Aufnahmen (Live, Remaster) liefert die Suche nicht alle: gezielt nach noch früheren fragen */
+      while(total>(j.recordings||[]).length&&steps<5&&best>1901){
+        const jj=await mbFetch(base+encodeURIComponent(tries[i]+` AND firstreleasedate:[1900 TO ${best-1}]`));steps++;
+        if(!jj)break;const r=scan(jj);if(!r.best||r.best>=best)break;best=r.best}
+      mbDbg+=`, ${steps} Nachfrage(n)`;
+      return best;
     }
     return null;
   };
@@ -444,7 +450,7 @@ async function runDiag(){
     await step('Playlistsuche',async()=>{const r=await search('80s hits','playlists');if(!r.ids[0])return '0 Treffer';const ids=await pagedIds('/playlists/'+r.ids[0]+'/relationships/items',30);return r.ids.length+' Playlists, erste enthält mindestens '+ids.length+' Songs'});
   }else log('TIDAL-Stufen übersprungen: nicht verbunden.');
   await step('MusicBrainz',async()=>{const y=await mbYear('Bohemian Rhapsody - Remastered 2011','Queen');return 'Bohemian Rhapsody → '+y+' ('+mbDbg+')'});
-  log('Version: 2');
+  log('Version: 3');
   if(cfg.aiKey)await step('KI',async()=>(await ai('Antworte nur mit: bereit',10)).trim());else log('KI übersprungen: kein Schlüssel.');
   if(tid||tok){S.ui.dtest=1;const w=$('#embWrap');w.className=cfg.layout==='classic'?'classic':'';$('#emb').src='https://embed.tidal.com/tracks/'+(tid||'36737274')+'?disableAnalytics=true'+(cfg.layout==='classic'?'':'&layout=gridify');$('#stage').className='show';log('Player geladen: bitte oben antippen und Länge prüfen (30 s = nicht angemeldet).')}
 }
